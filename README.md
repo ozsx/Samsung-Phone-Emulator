@@ -3,7 +3,7 @@
 This project is an emulator for the Samsung Galaxy S23 (SM-S916B, codename `dm2q`)
 which has a Qualcomm Snapdragon 8 Gen 2 (SM8550, "Kalama").
 
-This emulator runs on Apple silicon Macs (arm64) and runs the unmodified stock firmware.
+This emulator runs unmodified stock firmware on Apple silicon Macs. ARM64 Linux support is experimental.
 It specifically does not modify the rom and rather emulates every needed hardware device.
 
 ## Highlights
@@ -48,6 +48,21 @@ sh tools/macos/build.sh
 
 This configures `build-macos/`, builds `dm2q-emu` and signs it with the
 Hypervisor entitlement.
+
+### ARM64 Linux
+
+On Ubuntu 24.04, install the build dependencies and build:
+
+```sh
+sudo apt install build-essential cmake ninja-build liblz4-dev libsdl2-dev lz4 python3 util-linux
+sh tools/linux/build.sh
+```
+
+After preparing firmware as described below, run
+`sh tools/linux/run-stock.sh --firmware boot-inputs/MYFIRMWARE`.
+KVM requires access to `/dev/kvm`, a GICv3 host, 4 KiB pages, and six hardware
+breakpoints for the stock launcher. SDL2 is optional. Add `--display window`
+to open a window. Linux stock firmware boot to the Android UI remains unverified.
 
 ## Firmware
 

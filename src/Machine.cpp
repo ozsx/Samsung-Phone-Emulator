@@ -2703,12 +2703,12 @@ Types::Status Machine::Initialise(const Machine::Config& config)
 
     gConfig = config;
 
-    if (config.useHvf && !Hvf::Available()) return Fail(Stage::None, "HVF requires Apple silicon macOS");
+    if (config.useHvf && !Hvf::Available()) return Fail(Stage::None, Hvf::LastError());
     if (config.interpretArm32 && (!config.useHvf || !config.samsungRkp))
-        return Fail(Machine::Stage::None, "ARM32 interpretation requires HVF with Samsung RKP");
+        return Fail(Machine::Stage::None, "ARM32 interpretation requires a native backend with Samsung RKP");
 
     if (config.samsungRkp && (!config.useHvf || !config.dtbPath || config.ramSize < 2 * Rkp::POOL_BYTES))
-        return Fail(Stage::None, "Samsung RKP requires HVF, a device tree and at least 128 MiB of RAM");
+        return Fail(Stage::None, "Samsung RKP requires a native backend, a device tree and at least 128 MiB of RAM");
 
     if (config.bootChain && !config.diskPath) return Fail(Stage::None, "the boot chain needs a disk image holding the firmware partitions");
     if (config.bootChain && (config.kernelPath || config.dtbPath || config.initrdPath))
@@ -2820,7 +2820,7 @@ Types::Status Machine::Initialise(const Machine::Config& config)
     {
         status = Gic::Initialise(gicConfig);
     }
-    if (!Types::IsOk(status)) return FailStatus(Machine::Stage::Gic, "gic initialisation failed", status);
+    if (!Types::IsOk(status)) return FailStatus(Machine::Stage::Gic, config.useHvf ? Hvf::LastError() : "gic initialisation failed", status);
     gStage = Machine::Stage::Gic;
 
     status = (config.useHvf && !config.bootChain) ? Types::Status::Ok : Timer::Initialise();
@@ -3125,7 +3125,7 @@ Types::Status Machine::Initialise(const Machine::Config& config)
         {
             std::free(sourceBuffer);
             std::free(targetBuffer);
-            return Fail(Stage::Image, "HVF timer devicetree fixup failed");
+            return Fail(Stage::Image, "native timer devicetree fixup failed");
         }
         status = Memory::WriteBlock(gBoot.dtbAddress, targetBuffer, gBoot.dtbBytes);
 

@@ -6,6 +6,8 @@
 
 namespace Hvf
 {
+    // Native host CPU backend: Hypervisor.framework on macOS, KVM on Linux.
+    const char* BackendName();
     bool Available();
     Types::U64 VirtualCounter();
     Types::U64 RedistributorBase();

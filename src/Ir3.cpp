@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "Ir3.hpp"
 
 #include <climits>

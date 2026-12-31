@@ -2,7 +2,11 @@
 
 #include "Arm32.hpp"
 #include "CpuState.hpp"
+#ifdef __APPLE__
 #include <Hypervisor/Hypervisor.h>
+#else
+#include "KvmVcpu.hpp"
+#endif
 
 namespace Arm32Hvf
 {

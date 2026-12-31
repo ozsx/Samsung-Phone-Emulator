@@ -301,6 +301,7 @@ static void Interrupt(void*, Types::U32 core, Types::U32 interrupt, bool level)
     Check(hv_gic_set_spi(interrupt, level), "inject device SPI");
 }
 
+const char* Hvf::BackendName() { return "hvf"; }
 bool Hvf::Available() { return true; }
 const char* Hvf::LastError() { return gError; }
 Types::U64 Hvf::RedistributorBase() { return REDISTRIBUTOR_BASE; }

@@ -1,7 +1,7 @@
 #include "Erofs.hpp"
 
 #include <algorithm>
-#include <compression.h>
+#include "HostCompression.hpp"
 #include <cstring>
 
 struct Superblock

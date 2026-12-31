@@ -308,7 +308,7 @@ static std::string Execute(const char* line, std::string& output)
 
     if (const char* path = Argument(line, SNAPSHOT_COMMAND))
     {
-        if (!Hvf::RequestSnapshot(path)) return "snapshot needs the hvf backend and a shorter path";
+        if (!Hvf::RequestSnapshot(path)) return "snapshot is unavailable for this backend or path";
         return "";
     }
 
@@ -422,9 +422,10 @@ static void Accept()
 
     fcntl(client, F_SETFD, FD_CLOEXEC);
 
+#ifdef SO_NOSIGPIPE
     int quiet = 1;
-
     setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &quiet, sizeof(quiet));
+#endif
     clients.push_back({ client, std::string() });
 }
 

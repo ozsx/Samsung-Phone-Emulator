@@ -107,8 +107,14 @@ static void ClearState()
 
 static void OutputLoop()
 {
+#ifdef __APPLE__
     pthread_setname_np("uart-out");
+#else
+    pthread_setname_np(pthread_self(), "uart-out");
+#endif
+#ifdef __APPLE__
     pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
+#endif
 
     std::vector<char> chunk(OUTPUT_CHUNK_BYTES);
     std::unique_lock<std::mutex> lock(gOutputMutex);

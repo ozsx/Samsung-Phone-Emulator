@@ -9,7 +9,10 @@ import sys
 import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RUN_DIR = os.path.join(REPO, "run-macos")
+HOST_PLATFORM = "linux" if sys.platform.startswith("linux") else "macos"
+RUN_NAME = "run-" + HOST_PLATFORM
+RUN_DIR = os.path.join(REPO, RUN_NAME)
+LAUNCHER = "tools/%s/run-stock.sh" % HOST_PLATFORM
 SCREENSHOT_WAIT_SECONDS = 10
 REPLY_TIMEOUT_SECONDS = 600
 
@@ -117,7 +120,7 @@ def build_line(step, values):
 def run_signal_only(steps):
     pids = emulator_pids()
     if len(pids) != 1:
-        sys.exit("no control socket found and %d emulators running; relaunch with tools/macos/run-stock.sh" % len(pids))
+        sys.exit("no control socket found and %d emulators running; relaunch with %s" % (len(pids), LAUNCHER))
     for step, values in steps:
         if step != "pwbtn" or values:
             sys.exit("this emulator was started without a control socket; only a plain --pwbtn works until it is relaunched")
@@ -174,8 +177,8 @@ def run(arguments):
 def main():
     parser = argparse.ArgumentParser(
         description="Control a running dm2q emulator. Steps run in the order given, e.g. --pwbtn --sleep 1000 --swipe 540 2000 540 600",
-        epilog="Commands go to the control socket that tools/macos/run-stock.sh opens at run-macos/FIRMWARE.sock.")
-    parser.add_argument("--socket", help="control socket (default: the only live run-macos/*.sock)")
+        epilog="Commands go to the control socket that %s opens at %s/FIRMWARE.sock." % (LAUNCHER, RUN_NAME))
+    parser.add_argument("--socket", help="control socket (default: the only live %s/*.sock)" % RUN_NAME)
     keys = parser.add_argument_group("buttons")
     keys.add_argument("--pwbtn", nargs="?", type=int, const=None, action=Ordered, metavar="MS", help="press the power button (hold MS for a long press)")
     keys.add_argument("--volup", nargs="?", type=int, const=None, action=Ordered, metavar="MS", help="press volume up")
@@ -187,8 +190,8 @@ def main():
     touch.add_argument("--down", nargs=2, type=int, action=Ordered, metavar=("X", "Y"))
     touch.add_argument("--up", nargs=2, type=int, action=Ordered, metavar=("X", "Y"))
     capture = parser.add_argument_group("capture")
-    capture.add_argument("--screenshot", nargs="?", const=None, action=Ordered, metavar="PATH", help="save the window as PNG (default run-macos/screenshot-TIME.png)")
-    capture.add_argument("--ram-dump", nargs="?", const=None, action=Ordered, metavar="PATH", help="write guest RAM while running (default run-macos/ram-TIME.bin)")
+    capture.add_argument("--screenshot", nargs="?", const=None, action=Ordered, metavar="PATH", help="save the window as PNG (default %s/screenshot-TIME.png)" % RUN_NAME)
+    capture.add_argument("--ram-dump", nargs="?", const=None, action=Ordered, metavar="PATH", help="write guest RAM while running (default %s/ram-TIME.bin)" % RUN_NAME)
     capture.add_argument("--snapshot", nargs=1, action=Ordered, metavar="PATH", help="save a resumable machine snapshot (and PATH.disk)")
     capture.add_argument("--gpu-record", nargs=1, action=Ordered, metavar="PATH")
     capture.add_argument("--gpu-record-stop", nargs=0, action=Ordered)

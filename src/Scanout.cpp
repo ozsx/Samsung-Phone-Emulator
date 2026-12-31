@@ -1177,7 +1177,9 @@ static void ComposeLinearRows(Types::U8* rgba, Types::U32 frameWidth, const Mdss
 
 static void ComposeBand(const Mdss::Composition& composition, Types::U8* rgba, LayerPlan* plans, Band& band)
 {
+#ifdef __APPLE__
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+#endif
     const Types::U32 frameWidth = composition.width;
     const Types::U64 rowBytes = static_cast<Types::U64>(frameWidth) * 4ull;
 

@@ -510,8 +510,10 @@ namespace
 
         if (accepted < 0) return;
 
+#ifdef SO_NOSIGPIPE
         const int enabled = 1;
         ::setsockopt(accepted, SOL_SOCKET, SO_NOSIGPIPE, &enabled, sizeof(enabled));
+#endif
 
         const int flags = ::fcntl(accepted, F_GETFL, 0);
         ::fcntl(accepted, F_SETFL, flags | O_NONBLOCK);

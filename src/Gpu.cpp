@@ -954,8 +954,14 @@ static bool QueueSubmission(const QueueView& view, Types::U32 start, Types::U32 
 
 static void WorkerLoop()
 {
+#ifdef __APPLE__
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
+#endif
+#ifdef __APPLE__
     pthread_setname_np("gpu-worker");
+#else
+    pthread_setname_np(pthread_self(), "gpu-worker");
+#endif
 
     while (true)
     {

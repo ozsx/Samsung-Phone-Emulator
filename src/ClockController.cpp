@@ -345,7 +345,7 @@ static Types::U32 StoredWord(const BlockState& block, Types::U64 offset)
     const Types::U64 index = offset / 4;
     if (index >= block.regs.size()) return 0;
 
-    return block.regs[static_cast<std::size_t>(index)];
+    return std::atomic_ref<Types::U32>(const_cast<Types::U32&>(block.regs[static_cast<std::size_t>(index)])).load(std::memory_order_relaxed);
 }
 
 static void StoreWord(BlockState& block, Types::U64 offset, Types::U32 value)
@@ -353,7 +353,7 @@ static void StoreWord(BlockState& block, Types::U64 offset, Types::U32 value)
     const Types::U64 index = offset / 4;
     if (index >= block.regs.size()) return;
 
-    block.regs[static_cast<std::size_t>(index)] = value;
+    std::atomic_ref<Types::U32>(block.regs[static_cast<std::size_t>(index)]).store(value, std::memory_order_relaxed);
 }
 
 static void SeedEpss(BlockState& block)

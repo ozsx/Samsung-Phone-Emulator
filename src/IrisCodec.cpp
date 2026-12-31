@@ -1072,8 +1072,14 @@ static void NotifyMessages()
 
 static void WorkerLoop()
 {
+#ifdef __APPLE__
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
+#endif
+#ifdef __APPLE__
     pthread_setname_np("iris-codec");
+#else
+    pthread_setname_np(pthread_self(), "iris-codec");
+#endif
 
     const auto ready = []() { return workerStop || !packets.empty(); };
     std::unique_lock<std::mutex> lock(queueMutex);

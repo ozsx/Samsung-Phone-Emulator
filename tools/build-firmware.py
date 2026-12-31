@@ -1,4 +1,6 @@
 import argparse
+import contextlib
+import fcntl
 import gzip
 import hashlib
 import json
@@ -7,6 +9,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import uuid
 import zlib
 
@@ -307,7 +310,7 @@ def gpt_entries(layout):
     for index, partition in enumerate(layout):
         first = partition["start"] // BLOCK
         last = first + partition["size"] // BLOCK - 1
-        unique = uuid.uuid5(PARTITION_NAMESPACE, partition["name"])
+        unique = uuid.UUID(partition["guid"]) if "guid" in partition else uuid.uuid5(PARTITION_NAMESPACE, partition["name"])
         name = partition["name"].encode("utf-16-le")[:72]
         struct.pack_into("<16s16sQQQ72s", table, index * ENTRY_BYTES, LINUX_DATA_GUID.bytes_le, unique.bytes_le,
                          first, last, 0, name)
@@ -324,6 +327,44 @@ def gpt_header(current, backup, entries_lba, total_blocks, entries_crc):
     struct.pack_into("<I", header, 16, zlib.crc32(header) & 0xFFFFFFFF)
 
     return bytes(header).ljust(BLOCK, b"\0")
+
+
+def apply_device_tree_partition_guids(disk_path, layout, total_blocks, dtb):
+    names = {b"samsung,qcom-param": "param", b"samsung,qcom-debug_partition": "debug"}
+    partitions = {partition["name"]: partition for partition in layout}
+    root, _ = parse_fdt(dtb)
+    assigned = {}
+    for _, node in root.walk():
+        if node.properties.get("status", b"").split(b"\0")[0] == b"disabled": continue
+        for compatible in node.properties.get("compatible", b"").split(b"\0"):
+            name = names.get(compatible)
+            if name not in partitions: continue
+            reference = c_string(node.properties.get("sec,bdev_path", b""))
+            if not reference.startswith("PARTUUID="): continue
+            guid = str(uuid.UUID(reference[len("PARTUUID="):]))
+            if name in assigned and assigned[name] != guid: fail("conflicting device-tree GUIDs for " + name)
+            assigned[name] = guid
+    if not assigned: return {}
+    for name, guid in assigned.items():
+        partitions[name]["guid"] = guid
+    guids = [partition.get("guid", str(uuid.uuid5(PARTITION_NAMESPACE, partition["name"]))) for partition in layout]
+    if len(set(guids)) != len(guids): fail("duplicate partition GUID in device tree")
+    entries = gpt_entries(layout)
+    crc = zlib.crc32(entries) & 0xFFFFFFFF
+    backup = total_blocks - 1 - ENTRY_BLOCKS
+    with open(disk_path, "r+b") as disk:
+        if os.fstat(disk.fileno()).st_size != total_blocks * BLOCK: fail("unexpected disk size while updating GPT")
+        # Keep one valid GPT copy while replacing the other. Partition starts,
+        # lengths, names, and all filesystem/image bytes remain unchanged.
+        for current, other, table in ((total_blocks - 1, 1, backup), (1, total_blocks - 1, 2)):
+            disk.seek(table * BLOCK)
+            disk.write(entries)
+            disk.seek(current * BLOCK)
+            disk.write(gpt_header(current, other, table, total_blocks, crc))
+            disk.flush()
+            os.fsync(disk.fileno())
+    step("using device-tree partition GUIDs: " + ", ".join(sorted(assigned)))
+    return assigned
 
 
 def protective_mbr(total_blocks):
@@ -784,45 +825,105 @@ def build_boot_inputs(image_dir, output_dir, board_revision):
             "overlay": overlay["model"], "board_revision": board_revision}
 
 
+def build_bundle(arguments, work, stage):
+    tar_dir = os.path.join(work, "tars")
+    image_dir = os.path.join(work, "images")
+
+    if arguments.keep_work and not arguments.measure_space:
+        unpack_zip(arguments.zip, tar_dir)
+        extraction = extract_all(tar_dir, image_dir)
+        pit_name, pit_entries = read_pit(image_dir)
+        layout, total_blocks = plan_layout(pit_entries, image_dir)
+        build_disk(os.path.join(stage, "disk.img"), layout, total_blocks, image_dir)
+    else:
+        import firmware_stream
+        extraction, pit_name, layout, total_blocks, allocated = firmware_stream.build(
+            sys.modules[__name__], arguments.zip, stage, image_dir, arguments.measure_space)
+        if arguments.measure_space:
+            scratch = sum(os.path.getsize(os.path.join(image_dir, name)) for name in os.listdir(image_dir))
+            step("boot-image scratch: %.2f GiB; disk + scratch upper bound: %.2f GiB" %
+                 (scratch / 2**30, (allocated + scratch) / 2**30))
+            return
+    boot = build_boot_inputs(image_dir, stage, arguments.board_revision)
+    apply_device_tree_partition_guids(os.path.join(stage, "disk.img"), layout, total_blocks,
+                                     read_file(os.path.join(stage, "dtb-dm2q.dtb")))
+
+    with open(os.path.join(stage, "extraction.json"), "w") as handle:
+        json.dump(extraction, handle, indent=2)
+
+    with open(os.path.join(stage, "layout.json"), "w") as handle:
+        json.dump({"pit": pit_name, "blocks": total_blocks, "partitions": layout}, handle, indent=2)
+
+    with open(os.path.join(stage, "boot.json"), "w") as handle:
+        json.dump(boot, handle, indent=2)
+
+    with open(os.path.join(stage, "SHA256SUMS"), "w") as handle:
+        for name in ("Image", "ramdisk.cpio", "dtb-dm2q.dtb", "cmdline"):
+            handle.write("%s  %s\n" % (sha256_file(os.path.join(stage, name)), name))
+
+
+def publish_bundle(stage, output):
+    names = sorted(set(os.listdir(stage)) - {"disk.img"}) + ["disk.img"]
+    backup = os.path.join(stage, "previous")
+    os.mkdir(backup)
+    directory = os.open(output, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        for name in names:
+            target = os.path.join(output, name)
+            if os.path.lexists(target):
+                os.link(target, os.path.join(backup, name), follow_symlinks=False)
+
+        published = []
+        try:
+            for name in names:
+                os.replace(os.path.join(stage, name), os.path.join(output, name))
+                published.append(name)
+        except BaseException:
+            for name in reversed(published):
+                previous = os.path.join(backup, name)
+                target = os.path.join(output, name)
+                if os.path.lexists(previous):
+                    os.replace(previous, target)
+                else:
+                    os.unlink(target)
+            raise
+    finally:
+        os.close(directory)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Turn a Samsung SM-S916B firmware zip into dm2q-emu boot inputs and a disk")
     parser.add_argument("zip", help="SAMFW firmware zip")
     parser.add_argument("output", help="directory for Image, ramdisk.cpio, dtb-dm2q.dtb, cmdline and disk.img")
-    parser.add_argument("--work", help="scratch directory for unpacked archives (default: next to the zip)")
+    parser.add_argument("--work", help="scratch directory (default: a temporary directory)")
     parser.add_argument("--board-revision", type=int, default=13, help="board revision used to pick the dtbo overlay")
     parser.add_argument("--keep-work", action="store_true", help="keep the unpacked archives and images afterwards")
+    parser.add_argument("--measure-space", action="store_true", help="verify and measure disk storage without writing disk.img")
     arguments = parser.parse_args()
 
-    if not shutil.which("lz4"): fail("lz4 is required (brew install lz4)")
+    if not shutil.which("lz4"): fail("lz4 is required (brew install lz4, or apt install lz4)")
     if not os.path.isfile(arguments.zip): fail("no such file " + arguments.zip)
 
-    build = os.path.basename(arguments.zip)[:-4]
-    work = arguments.work or os.path.join(os.path.dirname(os.path.abspath(arguments.zip)), "work-" + build)
-    tar_dir = os.path.join(work, "tars")
-    image_dir = os.path.join(work, "images")
-    os.makedirs(arguments.output, exist_ok=True)
+    try:
+        with contextlib.ExitStack() as cleanup:
+            if arguments.work:
+                os.makedirs(arguments.work, exist_ok=True)
+            if arguments.keep_work:
+                work = arguments.work or tempfile.mkdtemp(prefix="dm2q-firmware-")
+                step("keeping scratch files in " + work)
+            else:
+                work = cleanup.enter_context(tempfile.TemporaryDirectory(prefix="dm2q-firmware-", dir=arguments.work))
+            if arguments.measure_space:
+                build_bundle(arguments, work, None)
+                return
 
-    unpack_zip(arguments.zip, tar_dir)
-    extraction = extract_all(tar_dir, image_dir)
-    pit_name, pit_entries = read_pit(image_dir)
-    layout, total_blocks = plan_layout(pit_entries, image_dir)
-    build_disk(os.path.join(arguments.output, "disk.img"), layout, total_blocks, image_dir)
-    boot = build_boot_inputs(image_dir, arguments.output, arguments.board_revision)
-
-    with open(os.path.join(arguments.output, "extraction.json"), "w") as handle:
-        json.dump(extraction, handle, indent=2)
-
-    with open(os.path.join(arguments.output, "layout.json"), "w") as handle:
-        json.dump({"pit": pit_name, "blocks": total_blocks, "partitions": layout}, handle, indent=2)
-
-    with open(os.path.join(arguments.output, "boot.json"), "w") as handle:
-        json.dump(boot, handle, indent=2)
-
-    with open(os.path.join(arguments.output, "SHA256SUMS"), "w") as handle:
-        for name in ("Image", "ramdisk.cpio", "dtb-dm2q.dtb", "cmdline"):
-            handle.write("%s  %s\n" % (sha256_file(os.path.join(arguments.output, name)), name))
-
-    if not arguments.keep_work: shutil.rmtree(work)
+            os.makedirs(arguments.output, exist_ok=True)
+            stage = cleanup.enter_context(tempfile.TemporaryDirectory(prefix=".dm2q-firmware-", dir=arguments.output))
+            build_bundle(arguments, work, stage)
+            publish_bundle(stage, arguments.output)
+    except (OSError, ValueError, EOFError) as error:
+        fail(str(error))
 
     step("done: %s" % arguments.output)
 

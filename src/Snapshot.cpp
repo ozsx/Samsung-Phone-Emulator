@@ -57,8 +57,13 @@
 #include <vector>
 
 #include <fcntl.h>
-#include <compression.h>
+#include "HostCompression.hpp"
+#ifdef __APPLE__
 #include <sys/clonefile.h>
+#else
+#include <linux/fs.h>
+#include <sys/ioctl.h>
+#endif
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -445,7 +450,11 @@ static Types::U64 MonotonicNanos()
 
 static Types::U64 ModifiedNanos(const struct stat& info)
 {
+#ifdef __APPLE__
     return static_cast<Types::U64>(info.st_mtimespec.tv_sec) * 1000000000ULL + static_cast<Types::U64>(info.st_mtimespec.tv_nsec);
+#else
+    return static_cast<Types::U64>(info.st_mtim.tv_sec) * 1000000000ULL + static_cast<Types::U64>(info.st_mtim.tv_nsec);
+#endif
 }
 
 static bool IsValidModule(Snapshot::Module module)
@@ -680,7 +689,13 @@ static bool ResidentPages(Types::U8* host, Types::U64 length, std::vector<char>&
 {
     resident.resize(static_cast<size_t>((length + HostPageBytes() - 1) / HostPageBytes()));
 
-    return mincore(reinterpret_cast<caddr_t>(host), static_cast<size_t>(length), resident.data()) == 0;
+    return mincore(reinterpret_cast<caddr_t>(host), static_cast<size_t>(length),
+#ifdef __APPLE__
+                   resident.data()
+#else
+                   reinterpret_cast<unsigned char*>(resident.data())
+#endif
+                   ) == 0;
 }
 
 static bool SaveMemory(Snapshot::Writer& writer)
@@ -3075,10 +3090,22 @@ Types::Status Snapshot::CloneFile(const char* sourcePath, const char* destinatio
 
     unlink(destinationPath);
 
+#ifdef __APPLE__
     if (clonefile(sourcePath, destinationPath, 0) == 0) return Types::Status::Ok;
+#else
+    const int source = open(sourcePath, O_RDONLY);
+    if (source < 0) return Types::Status::NotFound;
+    const int destination = open(destinationPath, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (destination < 0) { close(source); return Types::Status::Fault; }
+    const int result = ioctl(destination, FICLONE, source);
+    close(source);
+    close(destination);
+    if (result == 0) return Types::Status::Ok;
+    unlink(destinationPath);
+#endif
 
-    LOG_ERROR(Log::Category::Machine, "snapshot: %s could not be cloned to %s; both must be on the same APFS volume", sourcePath,
-              destinationPath);
+    LOG_ERROR(Log::Category::Machine, "snapshot: %s could not be cloned to %s; a filesystem supporting copy-on-write cloning is required",
+              sourcePath, destinationPath);
 
     return Types::Status::Unsupported;
 }

@@ -84,11 +84,11 @@ static bool MainSliceHook(void* context, Types::U32 coreIndex)
 
 static const char* USAGE =
     "usage: dm2q-emu [options]\n"
-    "  --backend NAME     auto, hvf, or interpreter\n"
+    "  --backend NAME     auto, hvf (macOS), kvm (Linux), or interpreter\n"
     "  --display MODE     window (macOS default) or headless\n"
     "  --run-seconds N    stop after N wall-clock seconds, 0 means unlimited\n"
-    "  --arm32            interpret ARM32 userspace on CPU 0 (HVF with Samsung RKP)\n"
-    "  --samsung-rkp      enable the experimental Samsung RKP firmware model on HVF\n"
+    "  --arm32            interpret ARM32 userspace (native backend with Samsung RKP)\n"
+    "  --samsung-rkp      enable the experimental Samsung RKP firmware model on the native backend\n"
     "  --boot-tz          cold-boot the real TrustZone image directly on the interpreter, bypassing XBL (implies --boot-chain);\n"
     "  --boot-chain       boot the real firmware from --disk, starting after the boot rom, instead of loading a kernel;\n"
     "                     uses the SM8550 DDR map at 0x80000000 and the interpreter backend\n"
@@ -224,7 +224,7 @@ static bool WriteRamDump(const char* path, const Machine::Config& config)
 int main(int argc, char** argv)
 {
     Machine::Config config = Machine::DefaultConfig();
-    config.useHvf = Hvf::Available();
+    bool autoBackend = true;
     bool window = HostDisplay::Available();
     Types::U64 budget = 0;
     bool valid = false;
@@ -248,10 +248,9 @@ int main(int argc, char** argv)
         {
             if (!NeedsValue(argument, index, argc)) return 2;
             const char* backend = argv[++index];
-            config.useHvf = false;
-            if (std::strcmp(backend, "hvf") == 0) config.useHvf = true;
-            else if (std::strcmp(backend, "auto") == 0) config.useHvf = Hvf::Available();
-            else if (std::strcmp(backend, "interpreter") != 0) return 2;
+            autoBackend = std::strcmp(backend, "auto") == 0;
+            config.useHvf = std::strcmp(backend, Hvf::BackendName()) == 0;
+            if (!autoBackend && !config.useHvf && std::strcmp(backend, "interpreter") != 0) return 2;
             continue;
         }
         if (std::strcmp(argument, "--display") == 0)
@@ -630,14 +629,15 @@ int main(int argc, char** argv)
         return (info.flags & Snapshot::FLAG_INCOMPLETE) != 0 ? 3 : 0;
     }
 
-    if (config.useHvf && (budget || config.traceInstructions || config.traceRing || config.surveyCpuGaps))
+    if (autoBackend) config.useHvf = Hvf::Available();
+    if (config.useHvf && (budget || config.traceInstructions || (config.traceRing && !config.dumpOnStop) || config.surveyCpuGaps))
     {
-        std::fprintf(stderr, "dm2q-emu: instruction budgets/tracing/surveys require a software backend; use --run-seconds with HVF\n");
+        std::fprintf(stderr, "dm2q-emu: instruction budgets/tracing/surveys require a software backend; use --run-seconds with a native backend\n");
         return 2;
     }
     if (window && !HostDisplay::Available())
     {
-        std::fprintf(stderr, "dm2q-emu: window display requires macOS\n");
+        std::fprintf(stderr, "dm2q-emu: this build has no window display; use --display headless\n");
         return 2;
     }
     EfsOverlay::SetProvisioning(gSnapshot.loadPath == nullptr);
@@ -704,6 +704,7 @@ int main(int argc, char** argv)
 
     Machine::SetSliceHook(MainSliceHook, nullptr);
 
+    std::signal(SIGPIPE, SIG_IGN);
     std::signal(SIGINT, InterruptRun);
     std::signal(SIGTERM, InterruptRun);
     std::signal(SIGUSR1, RequestWindowSnapshot);
@@ -715,7 +716,7 @@ int main(int argc, char** argv)
         Machine::Shutdown();
         return 1;
     }
-    std::printf("backend   %s\n", config.useHvf ? "hvf (native ARM64)" : "interpreter");
+    std::printf("backend   %s\n", config.useHvf ? Hvf::BackendName() : "interpreter");
     if (gConsoleInputPath && !ConsoleInput::Start(gConsoleInputPath))
         std::fprintf(stderr, "dm2q-emu: --console-input %s could not be opened\n", gConsoleInputPath);
     if ((gControlInputPath || gControlSocketPath) &&

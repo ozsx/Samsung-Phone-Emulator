@@ -182,8 +182,10 @@ static void AnnounceToServer()
     if (handle < 0) return;
 
     int local = handle;
+#ifdef SO_NOSIGPIPE
     const int enabled = 1;
     ::setsockopt(handle, SOL_SOCKET, SO_NOSIGPIPE, &enabled, sizeof(enabled));
+#endif
 
     sockaddr_in address;
     std::memset(&address, 0, sizeof(address));
@@ -579,7 +581,9 @@ static void AcceptConnection()
     }
 
     const int enabled = 1;
+#ifdef SO_NOSIGPIPE
     ::setsockopt(accepted, SOL_SOCKET, SO_NOSIGPIPE, &enabled, sizeof(enabled));
+#endif
     ::setsockopt(accepted, IPPROTO_TCP, TCP_NODELAY, &enabled, sizeof(enabled));
 
     const int flags = ::fcntl(accepted, F_GETFL, 0);

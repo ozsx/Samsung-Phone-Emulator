@@ -21,6 +21,9 @@
 #include <vector>
 
 #include <fcntl.h>
+#ifdef __linux__
+#include <linux/falloc.h>
+#endif
 #include <pthread.h>
 #include <unistd.h>
 
@@ -460,11 +463,16 @@ static bool HostWrite(Types::U64 offset, const void* source, Types::U64 length)
 
 static bool PunchHole(Types::U64 offset, Types::U64 length)
 {
+#ifdef __APPLE__
     fpunchhole_t hole = {};
     hole.fp_offset = static_cast<off_t>(offset);
     hole.fp_length = static_cast<off_t>(length);
 
     return ::fcntl(backingFd, F_PUNCHHOLE, &hole) == 0;
+#else
+    return ::fallocate(backingFd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE,
+                       static_cast<off_t>(offset), static_cast<off_t>(length)) == 0;
+#endif
 }
 
 static bool ZeroFill(Types::U64 offset, Types::U64 length)
@@ -1365,13 +1373,21 @@ static void ProcessDoorbell()
 
 static Types::U64 MonotonicNanos()
 {
-    return clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    struct timespec now = {};
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return static_cast<Types::U64>(now.tv_sec) * 1000000000ull + now.tv_nsec;
 }
 
 static void WorkerLoop()
 {
+#ifdef __APPLE__
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
+#endif
+#ifdef __APPLE__
     pthread_setname_np("ufs-io");
+#else
+    pthread_setname_np(pthread_self(), "ufs-io");
+#endif
 
     std::unique_lock<std::mutex> lock(gQueueMutex);
 

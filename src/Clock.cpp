@@ -382,7 +382,9 @@ Types::U64 Clock::ElapsedInstructions()
 
 Types::U64 Clock::HostNanos()
 {
-    return clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
+    struct timespec now = {};
+    clock_gettime(CLOCK_MONOTONIC_RAW, &now);
+    return static_cast<Types::U64>(now.tv_sec) * 1000000000ull + now.tv_nsec;
 }
 
 Types::U32 Clock::AchievedRatioPerMille()

@@ -300,8 +300,14 @@ static void ReleaseSnapshot(Types::U32 slot)
 
 static void ComposeLoop()
 {
+#ifdef __APPLE__
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+#endif
+#ifdef __APPLE__
     pthread_setname_np("mdss-compose");
+#else
+    pthread_setname_np(pthread_self(), "mdss-compose");
+#endif
     static ComposeEntry entries[Mdss::SOURCE_SNAPSHOT_SLOTS];
     std::unique_lock<std::mutex> lock(composeMutex);
 
@@ -850,8 +856,14 @@ static void RetimeTearEffect()
 
 static void EngineLoop()
 {
+#ifdef __APPLE__
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+#endif
+#ifdef __APPLE__
     pthread_setname_np("mdss-engine");
+#else
+    pthread_setname_np(pthread_self(), "mdss-engine");
+#endif
     std::unique_lock<std::mutex> lock(engineMutex);
 
     while (!engineStop)

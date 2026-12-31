@@ -50,8 +50,14 @@ static void FinishBand()
 
 static void HelperLoop()
 {
+#ifdef __APPLE__
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
+#endif
+#ifdef __APPLE__
     pthread_setname_np("gpu-band");
+#else
+    pthread_setname_np(pthread_self(), "gpu-band");
+#endif
 
     std::unique_lock<std::mutex> lock(poolMutex);
     Types::U64 seen = generation;
