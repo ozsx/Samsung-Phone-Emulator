@@ -22,6 +22,8 @@ namespace HwVault
     static constexpr Types::U32 CMD_SET_HWVAULT_ROT = 10012;
     static constexpr Types::U32 CMD_WEAVER_INIT = 10021;
     static constexpr Types::U32 CMD_WEAVER_GET_CONFIG = 10022;
+    static constexpr Types::U32 CMD_WEAVER_READ = 10023;
+    static constexpr Types::U32 CMD_WEAVER_WRITE = 10024;
     static constexpr Types::U32 CMD_WEAVER_UPDATE = 10025;
     static constexpr Types::U32 CMD_GET_THROTTLE_TIME = 10032;
     static constexpr Types::U32 CMD_WEAVER_SET_FEATURE = 10037;

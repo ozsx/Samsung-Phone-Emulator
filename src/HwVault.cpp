@@ -1125,6 +1125,8 @@ static const Handler HANDLERS[] =
     { HwVault::CMD_KV_FW_UPDATE_WITH_MANIFEST, HandleFirmwareUpdate },
     { HwVault::CMD_WEAVER_INIT, HandleWeaverInit },
     { HwVault::CMD_WEAVER_GET_CONFIG, HandleWeaverGetConfig },
+    { HwVault::CMD_WEAVER_READ, HandleWeaverRead },
+    { HwVault::CMD_WEAVER_WRITE, HandleWeaverWrite },
     { HwVault::CMD_WEAVER_UPDATE, HandleWeaverUpdate },
     { HwVault::CMD_GET_THROTTLE_TIME, HandleThrottleTime },
     { HwVault::CMD_WEAVER_SET_FEATURE, HandleSetFeature },

@@ -71,7 +71,7 @@ boot inputs from your own copy of a stock firmware package (the `BL_`, `AP_`,
 `CP_` and `CSC_` archives):
 
 ```sh
-python3 tools/build-firmware.py PATH/TO/FIRMWARE.zip boot-inputs/MYFIRMWARE
+python3 tools/build-firmware.py FIRMWARE_XXV8.zip boot-inputs/XXV8
 ```
 
 This extracts `Image`, `dtb-dm2q.dtb`, `ramdisk.cpio`, `cmdline` and a GPT
@@ -80,7 +80,7 @@ This extracts `Image`, `dtb-dm2q.dtb`, `ramdisk.cpio`, `cmdline` and a GPT
 ## Run
 
 ```sh
-sh tools/macos/run-stock.sh --firmware boot-inputs/MYFIRMWARE
+sh tools/macos/run-stock.sh --firmware boot-inputs/XXV8
 ```
 
 The launcher makes an APFS copy-on-write working disk in `run-macos/` on first

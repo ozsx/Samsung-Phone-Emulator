@@ -29,6 +29,9 @@ keybox="${DM2Q_KEYBOX:-tools/macos/aosp-keybox.xml}"
 DM2Q_GPU_BACKEND="${DM2Q_GPU_BACKEND:-metal}"
 export DM2Q_GPU_BACKEND
 exec build-macos/dm2q-emu --backend hvf --display window --samsung-rkp --arm32 --cores 8 \
+    --lock-state locked \
+    --adb \
+    --console-input run-macos/console.fifo \
     --kernel "$firmware/Image" --dtb "$firmware/dtb-dm2q.dtb" \
     --initrd "$firmware/ramdisk.cpio" --disk "$disk" --keybox "$keybox" \
     --append "$(cat "$firmware/cmdline")" \

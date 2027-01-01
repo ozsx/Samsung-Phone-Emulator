@@ -47,7 +47,7 @@ KALAMA_V2_MSM_ID = (0x207, 0x20000)
 RAMDISK_TYPE_RECOVERY = 2
 BOOTCONFIG_MAGIC = b"#BOOTCONFIG\n"
 
-EMULATOR_BOOT_ARGS = ("console=ttyMSM0,115200 earlycon=qcom_geni,mmio32,0xa9c000 nokaslr kvm-arm.mode=none "
+EMULATOR_BOOT_ARGS = ("console=ttyMSM0,115200 earlycon=qcom_geni,mmio32,0xa9c000 nokaslr kvm-arm.mode=none arm64.nomte "
                       "androidboot.boot_devices=soc/1d84000.ufshc androidboot.bootdevice=1d84000.ufshc "
                       "androidboot.force_normal_boot=1 androidboot.serialno=DM2QEMU0001 "
                       "msm_drm.dsi_display0=ss_dsi_panel_S6E3FAC_AMB655AY01_FHD:config0")

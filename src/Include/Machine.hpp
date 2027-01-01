@@ -236,7 +236,7 @@ namespace Machine
     static constexpr Types::U32 PHANDLE_CEILING = 0xFFFFFFF0;
     static constexpr Types::U32 MAX_SPLICES = 96;
     static constexpr const char* DEFAULT_COMMAND_LINE =
-        "console=ttyMSM0,115200 earlycon=qcom_geni,mmio32,0xa9c000 loglevel=7 printk.devkmsg=on nokaslr kvm-arm.mode=none "
+        "console=ttyMSM0,115200 earlycon=qcom_geni,mmio32,0xa9c000 loglevel=7 printk.devkmsg=on nokaslr kvm-arm.mode=none arm64.nomte "
         "mitigations=off nospectre_bhb nospectre_v2 init_on_alloc=0 "
         "msm_drm.dsi_display0=ss_dsi_panel_S6E3FAC_AMB655AY01_FHD:config0 "
         "androidboot.hardware=qcom androidboot.fstab_suffix=qcom androidboot.boot_devices=soc/1d84000.ufshc "
